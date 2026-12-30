@@ -1,0 +1,13 @@
+{
+  "updated": "2026-12-29",
+  "stages": ["spec", "gate1", "build", "checks", "review", "gate2", "done"],
+  "tasks": [
+    { "id": "001", "title": "API and storage",   "block": "api",             "depends": [],      "status": "done", "stage": "done", "round": 1, "waiting": false, "reviews": [{ "round": 1, "code": "PASS", "security": "PASS" }], "dir": "jobs/001-api-storage" },
+    { "id": "002", "title": "Queue and worker",  "block": "queue, worker",   "depends": ["001"], "status": "done", "stage": "done", "round": 1, "waiting": false, "reviews": [{ "round": 1, "code": "PASS", "security": "PASS" }], "dir": "jobs/002-queue-worker" },
+    { "id": "003", "title": "AI gateway",        "block": "aigateway",       "depends": ["002"], "status": "done", "stage": "done", "round": 1, "waiting": false, "reviews": [{ "round": 1, "code": "PASS", "security": "PASS" }], "dir": "jobs/003-ai-gateway" },
+    { "id": "007", "title": "Security",          "block": "api",             "depends": ["003"], "status": "done", "stage": "done", "round": 1, "waiting": false, "reviews": [{ "round": 1, "code": "PASS", "security": "PASS" }], "dir": "jobs/007-security" },
+    { "id": "004", "title": "Integration layer", "block": "integration",     "depends": ["007"], "status": "done", "stage": "done", "round": 1, "waiting": false, "reviews": [{ "round": 1, "code": "PASS", "security": "PASS" }], "dir": "jobs/004-integration-layer" },
+    { "id": "005", "title": "Web page",          "block": "demo client",     "depends": ["004"], "status": "done", "stage": "done", "round": 1, "waiting": false, "reviews": [{ "round": 1, "code": "PASS", "security": "PASS" }], "dir": "jobs/005-web-page" },
+    { "id": "006", "title": "Delivery",          "block": "all",             "depends": ["005"], "status": "done", "stage": "done", "round": 2, "waiting": false, "reviews": [{ "round": 1, "code": "CHANGES", "security": "PASS" }, { "round": 2, "code": "PASS", "security": "PASS" }], "dir": "jobs/006-delivery" }
+  ]
+}

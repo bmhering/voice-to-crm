@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software Factory</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --line: #e1e4ea; --text: #1d2330; --muted: #6b7385;
+    --accent: #2f6fed; --wait: #f59e0b; --pass: #16a34a; --fail: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 16px 24px; display: flex; align-items: baseline; gap: 16px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header span { color: var(--muted); font-size: 12px; }
+  #board { display: flex; gap: 12px; padding: 0 24px 24px; overflow-x: auto; align-items: flex-start; }
+  .col { min-width: 168px; flex: 1; background: #eceef2; border-radius: 8px; padding: 8px; }
+  .col.backlog { background: transparent; border: 1px dashed var(--line); }
+  .col h2 { margin: 4px 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .col.human h2::after { content: " · you"; color: var(--wait); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+  .card:hover { border-color: var(--accent); }
+  .card .id { color: var(--muted); font-size: 11px; }
+  .card .title { font-weight: 600; }
+  .card .block { color: var(--muted); font-size: 12px; }
+  .card.waiting { border: 2px solid var(--wait); box-shadow: 0 0 0 3px #f59e0b33; }
+  .card.needs-human { border: 2px solid var(--fail); }
+  .card.done { opacity: .75; }
+  .flag { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 600; color: #92580a; background: #fef3c7; border-radius: 4px; padding: 1px 6px; }
+  .needs-human .flag { color: #991b1b; background: #fee2e2; }
+  .chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-size: 11px; border-radius: 10px; padding: 1px 7px; background: #eef0f4; color: var(--muted); }
+  .chip.PASS { background: #dcfce7; color: #166534; }
+  .chip.CHANGES { background: #fee2e2; color: #991b1b; }
+  .chip.pending { background: #eef0f4; color: var(--muted); }
+  #panel { position: fixed; top: 0; right: 0; width: min(640px, 100%); height: 100%; background: var(--card); border-left: 1px solid var(--line); box-shadow: -8px 0 24px #0001; display: none; flex-direction: column; }
+  #panel.open { display: flex; }
+  #panel header { border-bottom: 1px solid var(--line); justify-content: space-between; }
+  #panel button.close { border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+  #tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 24px 0; }
+  #tabs button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  #tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #content { flex: 1; overflow: auto; padding: 16px 24px; white-space: pre-wrap; font: 13px/1.5 ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header><h1>Software Factory</h1><span id="updated"></span></header>
+<div id="board"></div>
+
+<aside id="panel">
+  <header><h1 id="ptitle"></h1><button class="close" onclick="closePanel()" aria-label="Close">×</button></header>
+  <div id="tabs"></div>
+  <div id="content"></div>
+</aside>
+
+<script>
+const STAGES = [
+  ["spec", "Spec"], ["gate1", "Gate 1"], ["build", "Build"], ["checks", "Checks"],
+  ["review", "Review"], ["gate2", "Gate 2"], ["done", "Done"]
+];
+const HUMAN = new Set(["gate1", "gate2"]);
+let board = null;
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function chips(t) {
+  const out = [];
+  for (const r of t.reviews || []) {
+    out.push(`<span class="chip ${r.code || "pending"}">R${r.round} code ${r.code || "…"}</span>`);
+    out.push(`<span class="chip ${r.security || "pending"}">R${r.round} sec ${r.security || "…"}</span>`);
+  }
+  return out.length ? `<div class="chips">${out.join("")}</div>` : "";
+}
+
+function card(t) {
+  const cls = ["card"];
+  let flag = "";
+  if (t.status === "needs-human") { cls.push("needs-human"); flag = `<div class="flag">needs human</div>`; }
+  else if (t.waiting) { cls.push("waiting"); flag = `<div class="flag">waiting for you</div>`; }
+  if (t.status === "done") cls.push("done");
+  return `<div class="${cls.join(" ")}" onclick="openTask('${t.id}')">
+    <div class="id">#${esc(t.id)}</div><div class="title">${esc(t.title)}</div>
+    <div class="block">${esc(t.block)}</div>${chips(t)}${flag}</div>`;
+}
+
+function render() {
+  const tasks = board.tasks;
+  const backlog = tasks.filter(t => t.status === "todo");
+  let html = `<div class="col backlog"><h2>Backlog</h2>${backlog.map(card).join("")}</div>`;
+  for (const [key, label] of STAGES) {
+    const items = tasks.filter(t => t.status !== "todo" && (t.stage || (t.status === "done" ? "done" : "spec")) === key);
+    html += `<div class="col ${HUMAN.has(key) ? "human" : ""}"><h2>${label}</h2>${items.map(card).join("")}</div>`;
+  }
+  document.getElementById("board").innerHTML = html;
+  document.getElementById("updated").textContent = "updated " + (board.updated || "");
+}
+
+async function poll() {
+  try {
+    const res = await fetch("board.json?t=" + Date.now(), { cache: "no-store" });
+    const next = await res.json();
+    if (JSON.stringify(next) !== JSON.stringify(board)) { board = next; render(); }
+  } catch (e) { /* keep last state */ }
+}
+
+const FILES = ["spec.md", "build.md", "decision.md", "rework-note.md"];
+async function openTask(id) {
+  const t = board.tasks.find(x => x.id === id);
+  document.getElementById("ptitle").textContent = `#${t.id} ${t.title}`;
+  const names = [...FILES];
+  for (let n = 0; n <= 9; n++) names.push(`rework-after-round-${n}.md`);
+  for (let n = 1; n <= 9; n++) names.push(`round-${n}/review-code.md`, `round-${n}/review-security.md`);
+  const found = [];
+  await Promise.all(names.map(async name => {
+    const r = await fetch(`${t.dir}/${name}?t=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) found.push([name, await r.text()]);
+  }));
+  found.sort((a, b) => names.indexOf(a[0]) - names.indexOf(b[0]));
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = "";
+  const show = i => {
+    [...tabs.children].forEach((b, j) => b.classList.toggle("active", i === j));
+    document.getElementById("content").textContent = found[i][1];
+  };
+  if (!found.length) document.getElementById("content").textContent = "No files yet.";
+  found.forEach(([name], i) => {
+    const b = document.createElement("button");
+    b.textContent = name; b.onclick = () => show(i); tabs.appendChild(b);
+  });
+  if (found.length) show(0);
+  document.getElementById("panel").classList.add("open");
+}
+function closePanel() { document.getElementById("panel").classList.remove("open"); }
+
+poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>

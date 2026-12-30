@@ -1,0 +1,2 @@
+2026-12-28, Gate 1: spec approved. Both open questions decided as proposed: no setting for further host names; the two older low findings stay out of this task.
+2026-12-28, Gate 2: approved. Tested on Windows with headless Chrome and a made-up key: upload from a form opened from disk rejected (403), simulated DNS rebinding rejected (403), localhost and curl work, nothing stored. Not tested: real DNS rebinding, a running program with HOST other than the default.

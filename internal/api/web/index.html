@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice memos</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Voice memos</h1>
+
+    <section aria-label="New memo">
+      <button id="record" type="button" disabled>Record</button>
+      <button id="stop" type="button" disabled>Stop</button>
+      <button id="send" type="button" disabled>Send</button>
+      <p id="message" role="status"></p>
+    </section>
+
+    <section aria-label="All memos">
+      <p id="list-problem" role="status"></p>
+      <ul id="memos"></ul>
+    </section>
+  </main>
+</body>
+</html>
