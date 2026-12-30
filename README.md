@@ -2,81 +2,77 @@
 
 [![checks](https://github.com/bmhering/voice-to-crm/actions/workflows/checks.yml/badge.svg)](https://github.com/bmhering/voice-to-crm/actions/workflows/checks.yml)
 
-A small Go backend (Gin) that turns voice memos about customer visits into CRM entries. OpenAI transcribes the recording and writes a short visit report. The program then adds a note and the follow-up tasks to the right company in HubSpot.
+A small Go backend with Gin that receives a voice memo about a customer visit, sends it to OpenAI and submits the result directly to HubSpot. This is a demo.
 
-This is a demo, not a production system.
+<p align="center">
+  <img src="docs/screenshot.png" width="600" alt="Web page with the record buttons and a finished sample memo: report, tasks and a link to HubSpot">
+</p>
+
+## How it works
 
 ```mermaid
 flowchart TD
-    client([Client]) <-- "recording / status" --> api[API]
-    api -- memo ID --> queue[Queue] --> worker[Worker]
-    api <--> disk[(Memos on disk)]
-    disk <--> worker
-    worker <-- "recording / report" --> openai[OpenAI]
-    worker -- note and tasks --> hubspot[HubSpot]
+    client(["<b>Web page</b><br>records, shows status"])
+    api["<b>API</b><br>receives the audio,<br>answers at once with an ID"]
+    queue["<b>Queue</b><br>Go channel,<br>holds only IDs"]
+    disk[("<b>Disk</b><br>recordings, reports")]
+    worker["<b>Worker</b><br>runs every step,<br>up to 3 memos at once"]
+    ai["<b>AI gateway</b><br>sends the audio to OpenAI,<br>checks the report"]
+    crm["<b>Integration</b><br>finds the company,<br>submits note and tasks"]
+    openai(["OpenAI"])
+    hubspot(["HubSpot"])
+
+    client <-- "recording / status" --> api
+    api -- "ID" --> queue
+    api <-- "recording / report" --> disk
+    queue -- "ID" --> worker
+    disk <-- "recording / report" --> worker
+    worker <-- "recording / report" --> ai
+    worker -- "report" --> crm
+    ai <--> openai
+    crm <--> hubspot
 ```
 
-![The web page with three sample memos: two reports with tasks and one failed memo](docs/screenshot.png)
+- **Receive:** the API saves the recording to disk, puts its ID in the queue and answers at once.
+- **Process:** the worker takes the ID, and the AI gateway lets OpenAI transcribe the recording and write a visit report.
+- **Submit:** the integration writes the report directly to the right company in HubSpot, as a note and tasks.
+- **Follow:** the web page asks the API for the status and shows the finished report.
 
-*The web page with invented sample data.*
+Everything except OpenAI and HubSpot is one Go program. The worker knows both only through two small interfaces.
 
 ## Start
 
-You need Go 1.26 or newer, an OpenAI API key and a HubSpot service key that can read companies and create notes and tasks.
+You need Go 1.26, an OpenAI API key and a HubSpot service key that can read companies and create notes and tasks.
 
 1. Copy `.env.example` to `.env` and fill in both keys.
-2. Run `go run ./cmd/server` in the repository root.
-3. Open http://127.0.0.1:8080.
+2. Run `go run ./cmd/server`.
+3. Open http://127.0.0.1:8080, record a memo and send it.
 
-`.env.example` also lists the optional settings. The tests need no keys: `go test ./...`
+Every memo costs OpenAI credit and writes to the real HubSpot account, so use a test account.
 
-## Try it
+The API also works without the page: `POST /memos` with a file in the field `audio`, then `GET /memos/<id>`.
 
-**Every memo makes paid OpenAI calls and writes to the real HubSpot account of the key.** A test account is best.
-
-On the page, press Record, talk about a visit to a company that exists in HubSpot, then press Stop and Send. The list shows the status, the report and a link to HubSpot.
-
-Or use `curl` (`curl.exe` in Windows PowerShell):
-
-```
-curl -F "audio=@recording.m4a" http://127.0.0.1:8080/memos    # upload, returns the ID
-curl http://127.0.0.1:8080/memos/<id>                         # status and report
-curl http://127.0.0.1:8080/memos                              # all memos
-```
-
-A memo goes from `open` to `processing`, `submitting` and `done`. `failed` means that nothing was written to HubSpot. `manual-check` means that the write may be incomplete. In both cases `reason` says more.
+The tests need no keys: `go test ./...`
 
 ## Key decisions
 
-- **Memos survive a restart.** The client gets an ID only after the memo is on disk. The queue holds only IDs, and unfinished memos continue after a restart.
-- **HubSpot writes are not retried**, because that could create duplicates. Only temporary errors while creating the report are. If a write fails or is interrupted, the memo becomes `manual-check`.
-- **No guessing of customers.** If no company or more than one matches, the program creates one task "Assign customer" with the whole report.
-- **Replaceable services.** The worker knows OpenAI and HubSpot only through two small interfaces, and the tests use fakes behind them.
+- **No memo gets lost.** It is on disk before the client gets an ID, and waiting memos continue after a restart.
+- **No duplicates in HubSpot.** Writes are never retried. If one fails, the memo is marked `manual-check`.
+- **No guessing.** If the company is unclear, HubSpot gets one task "Assign customer" with the whole report.
 
-## Differences to a production design
+## Demo or production
 
-The flow and the building blocks would stay the same in production. This demo leaves out everything that adds setup but shows nothing new:
-
-| Production | This demo | Why |
+| | This demo | Production |
 |---|---|---|
-| Azure Speech, then an OpenAI model | OpenAI for both steps | one key, no Azure setup |
-| Azure Service Bus, separate worker process | Go channel and workers in one program | starts with one command |
-| PostgreSQL and Blob Storage | files on disk | no database to install |
-| The user approves the report first | written to HubSpot directly | shows the whole flow without a stop |
-| Mobile app with push message | small web page that refreshes itself | the focus is on the backend |
-| Data stays in the EU | OpenAI's standard endpoint | EU processing needs a separate setup at OpenAI |
+| Access | no login, local only | login and HTTPS |
+| Storage | files on disk, unencrypted | database and blob storage |
+| Queue | Go channel | message broker |
+| Report | goes straight to HubSpot | approved by the user first |
 
-## Limits
-
-- **No login and no HTTPS.** By default only this computer can reach the program. Do not open it to a network.
-- **Data:** recordings, transcripts and all company names of the HubSpot account go to OpenAI. Recordings and reports stay unencrypted in `data/` until you delete them.
-- **Size:** 25 MB per recording and 500 companies in HubSpot.
-- **Tested by hand** only on Windows and in one browser.
+Recordings and all company names in HubSpot are sent to OpenAI. The limits are 25 MB per recording and 500 companies.
 
 ## How it was built
 
-AI agents wrote the code task by task, and I approved every spec and every result. The specs, reviews and known smaller issues are in [`factory/`](factory/).
+AI agents wrote the code task by task, and I approved every spec and result. Specs and reviews are in [`factory/`](factory/).
 
-## License
-
-[MIT](LICENSE)
+[MIT license](LICENSE)
