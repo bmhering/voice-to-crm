@@ -38,7 +38,17 @@ flowchart TD
 - **Submit:** the integration writes the report directly to the right company in HubSpot, as a note and tasks.
 - **Follow:** the web page asks the API for the status and shows the finished report.
 
-Everything except OpenAI and HubSpot is one Go program. The worker knows both only through two small interfaces.
+### How the parts communicate
+
+| Between | How |
+|---|---|
+| Web page and API | HTTP: uploads the audio, then asks for the status every second (JSON) |
+| API and worker | Go channel with the memo ID; the recording itself is on disk |
+| Worker, AI gateway and integration | Go function calls through two small interfaces, one for AI and one for the CRM |
+| AI gateway and OpenAI | HTTPS: audio in, text back; then text in, report back as JSON with a fixed schema |
+| Integration and HubSpot | HTTPS: reads the companies, creates the note and tasks (JSON) |
+
+Everything except OpenAI and HubSpot runs in one Go program.
 
 ## Start
 
