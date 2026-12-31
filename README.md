@@ -52,7 +52,7 @@ Everything except OpenAI and HubSpot runs in one Go program.
 
 ## Start
 
-You need Go 1.26, an OpenAI API key and a HubSpot service key that can read companies and create notes and tasks.
+You need Go 1.26 or newer, an OpenAI API key and a HubSpot service key that can read companies and create notes and tasks.
 
 1. Copy `.env.example` to `.env` and fill in both keys.
 2. Run `go run ./cmd/server`.
